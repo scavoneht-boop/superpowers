@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "porteiro"
+version = "0.1.0"
+description = "Porteiro facial: abre a porta para moradores reconhecidos"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "opencv-python-headless",
+    "insightface",
+    'onnxruntime<=1.23.2; sys_platform == "darwin" and platform_machine == "x86_64"',
+    'onnxruntime; not (sys_platform == "darwin" and platform_machine == "x86_64")',
+    "requests",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "responses"]
+
+[tool.setuptools]
+packages = ["porteiro"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

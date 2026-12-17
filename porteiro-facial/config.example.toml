@@ -1,0 +1,51 @@
+# Pasta onde ficam o banco de eventos, fotos e galeria de rostos.
+pasta_dados = "/usr/local/var/porteiro"
+
+[porteiro]
+host = "192.168.0.50"        # IP do DS-KB8112-IM
+usuario = "admin"
+senha = "TROQUE-ESTA-SENHA"
+porta = 1                    # número da porta/fechadura (door id)
+canal_rtsp = 102             # 102 = substream
+tipos_evento_campainha = []  # tipos de evento ISAPI que contam como campainha
+
+[telegram]
+token = "123456:TROQUE-ESTE-TOKEN"
+
+[[moradores]]
+nome = "Morador Um"
+mac = "AA:BB:CC:DD:EE:01"
+telegram_id = 111111111
+
+[[moradores]]
+nome = "Morador Dois"
+mac = "AA:BB:CC:DD:EE:02"
+telegram_id = 222222222
+
+[[moradores]]
+nome = "Morador Tres"
+mac = "AA:BB:CC:DD:EE:03"
+telegram_id = 333333333
+
+# Todas as chaves de [ajustes] são opcionais; os valores abaixo são os padrões.
+[ajustes]
+limiar = 0.50                    # similaridade mínima para reconhecer um rosto
+margem = 0.05                    # diferença mínima para o segundo colocado
+janela_quadros = 5               # quadros considerados na votação
+votos_minimos = 3                # votos mínimos do mesmo morador na janela
+rosto_min_px = 60                # tamanho mínimo do rosto em pixels
+deteccao_min = 0.6               # confiança mínima da detecção
+desvio_max = 0.35                # desvio lateral máximo do rosto
+ausencia_min_s = 600             # segundos sem ver o celular para valer como chegada
+chegada_valida_s = 120           # segundos em que a chegada do celular vale
+espera_celular_s = 20            # espera máxima pelo celular com o rosto reconhecido
+intervalo_varredura_s = 20       # intervalo entre varreduras da rede
+varredura_rapida_s = 3           # intervalo de varredura quando há rosto conhecido
+lacuna_max_varredura_s = 90      # lacuna que invalida o histórico de presença
+espera_apos_abrir_s = 30         # espera após abrir a porta
+validade_botao_s = 120           # validade do botão "Abrir"
+silencio_desconhecido_s = 60     # silêncio que encerra uma visita de desconhecido
+espera_campainha_s = 5           # espera após a campainha antes de alertar
+alerta_video_s = 300             # segundos sem vídeo antes de avisar
+retencao_dias = 30               # dias de retenção das fotos
+interface_varredura = ""         # interface do arp-scan; vazio = automática
