@@ -133,11 +133,12 @@ def test_rejects_no_residents(tmp_path):
     - `has_recent_arrival(mac: str, now: float) -> bool`
     - `consume_arrival(mac: str) -> None`
   - `parse_arp_scan(output: str) -> set[str]` — lines `ip<TAB>mac`, ignores anything else, returns lowercase MACs.
-  - `scan(interface: str) -> set[str]` — runs `sudo -n <arp-scan> --interface <if> --localnet --retry 3 --quiet --plain` (arp-scan path from `shutil.which`, falling back to `/usr/local/bin/arp-scan`), timeout 15 s. Do not use `arp -a` instead: the macOS ARP cache keeps entries for ~20 min, which would hide departures; raises `ScanError` on non-zero exit/timeout.
+  - `scan(interface: str) -> set[str]` — empty `interface` means auto-detect from the `interface:` line of `route -n get default`; runs `sudo -n <arp-scan> --interface <if> --localnet --retry 3 --quiet --plain` (arp-scan path from `shutil.which`, falling back to `/usr/local/bin/arp-scan`), timeout 15 s. Do not use `arp -a` instead: the macOS ARP cache keeps entries for ~20 min, which would hide departures; raises `ScanError` on non-zero exit/timeout.
 
 Rules (`observe`):
-- If never observed, or `now - last_observe > max_scan_gap_s`: **seed** — set `last_seen[mac] = now` for every seen MAC, create no arrivals.
-- Otherwise, for each seen tracked MAC: if it has a `last_seen` and `now - last_seen[mac] >= absence_s`, or it has never been seen since seeding, set `arrived_at[mac] = now`, `consumed = False`. Then `last_seen[mac] = now`.
+- If never observed, or `now - last_observe > max_scan_gap_s`: **seed** — set `last_seen[mac] = now` for **every tracked MAC, seen or not** (a phone napping at startup must not later look like an arrival), create no arrivals.
+- Otherwise, for each seen tracked MAC: if `now - last_seen[mac] >= absence_s`, set `arrived_at[mac] = now`, `consumed = False`. Then `last_seen[mac] = now`.
+- `last_observe = now` after every call.
 - `has_recent_arrival`: `arrived_at` set, `now - arrived_at < arrival_valid_s`, not consumed.
 
 - [ ] **Step 1: Write the failing tests**
@@ -164,9 +165,15 @@ def test_arrival_after_absence():
     assert p.has_recent_arrival(MAC, 819)
     assert not p.has_recent_arrival(MAC, 820)
 
-def test_phone_absent_at_start_then_arrives():
+def test_phone_missing_at_start_is_not_arrival_soon_after():   # phone napping during seed
     p = t(); p.observe(set(), 0); p.observe({MAC}, 20)
-    assert p.has_recent_arrival(MAC, 20)
+    assert not p.has_recent_arrival(MAC, 20)
+
+def test_phone_missing_at_start_arrives_after_absence():
+    p = t(); p.observe(set(), 0)
+    for s in range(20, 620, 20): p.observe(set(), s)
+    p.observe({MAC}, 620)
+    assert p.has_recent_arrival(MAC, 620)
 
 def test_consume_arrival():
     ...arrive at 700...; p.consume_arrival(MAC)
