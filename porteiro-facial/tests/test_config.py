@@ -81,3 +81,13 @@ def test_rejects_missing_key(tmp_path):
     text = _example_text().replace('senha = "TROQUE-ESTA-SENHA"', "")
     with pytest.raises(ConfigError, match="senha"):
         load_config(_write(tmp_path, text))
+
+
+def test_resident_name_normalized_to_nfc(tmp_path):
+    import unicodedata
+    nfd = unicodedata.normalize("NFD", "João")
+    nfc = unicodedata.normalize("NFC", "João")
+    first = load_config(_write(tmp_path)).residents[0].name
+    text = _example_text().replace(f'"{first}"', f'"{nfd}"', 1)
+    assert nfd in text
+    assert load_config(_write(tmp_path, text)).residents[0].name == nfc

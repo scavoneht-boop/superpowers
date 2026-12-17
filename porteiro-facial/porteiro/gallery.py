@@ -1,6 +1,7 @@
 """Resident face embeddings: storage, building from photos, matching."""
 from __future__ import annotations
 
+import unicodedata
 from pathlib import Path
 from typing import Callable
 
@@ -27,7 +28,10 @@ class Gallery:
         self.entries = entries
 
     def match(self, embedding: np.ndarray, threshold: float, margin: float) -> tuple[str | None, float]:
-        q = _normalize(embedding)
+        raw = np.asarray(embedding, dtype=np.float32)
+        if not np.all(np.isfinite(raw)):
+            return None, 0.0
+        q = _normalize(raw)
         scored = sorted(
             ((float(np.max(vecs @ q)), name) for name, vecs in self.entries.items()),
             reverse=True,
@@ -35,6 +39,8 @@ class Gallery:
         if not scored:
             return None, 0.0
         best, name = scored[0]
+        if not np.isfinite(best):
+            return None, 0.0
         if best < threshold:
             return None, best
         if len(scored) > 1 and best - scored[1][0] < margin:
@@ -75,7 +81,7 @@ class Gallery:
             if len(vecs) < MIN_PHOTOS:
                 raise CadastroError(
                     f"{person_dir.name}: apenas {len(vecs)} fotos utilizáveis (mínimo {MIN_PHOTOS})")
-            entries[person_dir.name] = _normalize(np.array(vecs))
+            entries[unicodedata.normalize("NFC", person_dir.name)] = _normalize(np.array(vecs))
         if not entries:
             raise CadastroError(f"nenhuma pasta de morador em {cadastro_dir}")
         return cls(entries)

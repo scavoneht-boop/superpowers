@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import tomllib
+import unicodedata
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
@@ -153,7 +154,7 @@ def load_config(path: Path) -> Config:
         seen.add(mac)
         residents.append(
             Resident(
-                name=_typed(_require(item, "nome", "moradores"), str, "nome"),
+                name=unicodedata.normalize("NFC", _typed(_require(item, "nome", "moradores"), str, "nome")),
                 mac=mac,
                 telegram_id=_typed(_require(item, "telegram_id", "moradores"), int, "telegram_id"),
             )

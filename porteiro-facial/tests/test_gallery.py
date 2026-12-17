@@ -113,3 +113,22 @@ def test_build_requires_three_photos(tmp_path):
     d = make_cadastro(tmp_path, {"Ana": ["a.jpg", "b.jpg"]})
     with pytest.raises(CadastroError, match="Ana"):
         Gallery.build(make_embed(), d, imread=fake_imread)
+
+
+def test_match_nan_query_is_unknown():
+    q = np.array([np.nan, 0.0, 0.0])
+    assert gallery().match(q, 0.5, 0.05) == (None, 0.0)
+
+
+def test_match_inf_query_is_unknown():
+    q = np.array([np.inf, 0.0, 0.0])
+    assert gallery().match(q, 0.5, 0.05) == (None, 0.0)
+
+
+def test_build_normalizes_folder_name_to_nfc(tmp_path):
+    import unicodedata
+    nfd = unicodedata.normalize("NFD", "João")
+    assert nfd != "João"
+    d = make_cadastro(tmp_path, {nfd: ["a.jpg", "b.jpg", "c.jpg"]})
+    g = Gallery.build(make_embed(), d, imread=fake_imread)
+    assert list(g.entries) == [unicodedata.normalize("NFC", "João")]
