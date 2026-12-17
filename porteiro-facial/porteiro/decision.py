@@ -91,6 +91,9 @@ class _Token:
     used: bool = False
 
 
+DOORBELL_DEDUPE_S = 30.0
+
+
 class Decider:
     def __init__(self, residents: list[Resident], presence: PresenceTracker,
                  tuning: Tuning,
@@ -103,6 +106,10 @@ class Decider:
         self._pending: dict[str, _Pending] = {}
         self._last_parece: dict[str, float] = {}
         self._tokens: dict[str, _Token] = {}
+        self._last_unknown_seen: float | None = None
+        self._doorbell_at: float | None = None
+        self._doorbell_jpeg: bytes | None = None
+        self._last_doorbell_notify: float | None = None
 
     # -- public API ----------------------------------------------------------
     def handle(self, event: Event, now: float) -> list[Action]:
@@ -110,7 +117,12 @@ class Decider:
             return self._on_recognized(event, now)
         if isinstance(event, OpenFailed):
             return self._on_open_failed(event, now)
-        # UnknownSeen, Doorbell, ButtonPressed: handled in Task 5.
+        if isinstance(event, UnknownSeen):
+            return self._on_unknown(event, now)
+        if isinstance(event, Doorbell):
+            return self._on_doorbell(event, now)
+        if isinstance(event, ButtonPressed):
+            return self._on_button(event, now)
         return []
 
     def tick(self, now: float) -> list[Action]:
@@ -128,6 +140,14 @@ class Decider:
                 f"Parece ser {name}, mas o celular de {name} não acabou de chegar.",
                 p.jpeg, self.issue_button(now)))
             actions.append(Log("sem_chegada", name, p.score, False, False, jpeg=p.jpeg))
+        if (self._doorbell_at is not None
+                and now - self._doorbell_at >= self._t.doorbell_wait_s):
+            rang_at, jpeg = self._doorbell_at, self._doorbell_jpeg
+            self._doorbell_at = self._doorbell_jpeg = None
+            if self._last_open is None or self._last_open < rang_at:
+                self._last_doorbell_notify = now
+                actions.append(Notify("Campainha tocada.", jpeg, self.issue_button(now)))
+                actions.append(Log("campainha", jpeg=jpeg))
         return actions
 
     def wants_fast_scan(self, now: float) -> bool:
@@ -175,3 +195,42 @@ class Decider:
             text = f"Não consegui abrir a porta para {ev.for_name}: {ev.reason}"
         return [Notify(text, None, self.issue_button(now)),
                 Log("falha_abrir", ev.for_name)]
+
+    def _on_unknown(self, ev: UnknownSeen, now: float) -> list[Action]:
+        if self._in_cooldown(now):
+            self._last_unknown_seen = now
+            return []
+        last = self._last_unknown_seen
+        self._last_unknown_seen = now
+        if last is not None and now - last < self._t.unknown_quiet_s:
+            return []
+        return [Notify("Pessoa desconhecida na porta.", ev.jpeg, self.issue_button(now)),
+                Log("desconhecido", score=ev.score, jpeg=ev.jpeg)]
+
+    def _on_doorbell(self, ev: Doorbell, now: float) -> list[Action]:
+        if self._doorbell_at is not None:
+            return []  # a doorbell window is already open: keep the first
+        if (self._last_doorbell_notify is not None
+                and now - self._last_doorbell_notify < DOORBELL_DEDUPE_S):
+            return []
+        self._doorbell_at = now
+        self._doorbell_jpeg = ev.jpeg
+        return []
+
+    def _on_button(self, ev: ButtonPressed, now: float) -> list[Action]:
+        resident = next((r for r in self._by_name.values()
+                         if r.telegram_id == ev.telegram_id), None)
+        if resident is None:
+            return [Log("clique_nao_autorizado", by_telegram_id=ev.telegram_id)]
+        tok = self._tokens.get(ev.token)
+        if tok is None or now - tok.issued >= self._t.button_ttl_s:
+            return [Reply(ev.callback_id, "Esse botão expirou. A porta não foi aberta.")]
+        if tok.used:
+            return [Reply(ev.callback_id, "Esta porta já foi aberta por este aviso.")]
+        tok.used = True
+        self._last_open = now
+        return [Reply(ev.callback_id, "Abrindo a porta."),
+                OpenDoor(None, ev.telegram_id),
+                Notify(f"Porta aberta por {resident.name}.", None, None),
+                Log("abertura_manual", name=resident.name, opened=True,
+                    by_telegram_id=ev.telegram_id)]
