@@ -2,15 +2,15 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A Python service on a Raspberry Pi 5 that watches the Hikvision DS-KB8112-IM video, auto-opens the door for 3 residents when their face matches **and** their phone just arrived on the home Wi-Fi, and sends Telegram alerts (with an "Abrir" button) for everything else.
+**Goal:** A Python service on the household Mac mini (Apple Silicon, macOS) that watches the Hikvision DS-KB8112-IM video, auto-opens the door for 3 residents when their face matches **and** their phone just arrived on the home Wi-Fi, and sends Telegram alerts (with an "Abrir" button) for everything else.
 
 **Architecture:** Hardware adapters (camera, face engine, Hikvision ISAPI, arp-scan, Telegram) are thin and sit behind small interfaces. All decisions (frame voting, phone-arrival tracking, open/notify rules, buttons, cooldowns) live in pure modules that take `now: float` as an argument and are tested without hardware. `app.py` wires them together with a few threads; `__main__.py` exposes CLI commands.
 
-**Tech Stack:** Python 3.11+ (Raspberry Pi OS Bookworm), numpy, opencv-python-headless, insightface + onnxruntime (`buffalo_s` model pack), requests, SQLite (stdlib), tomllib (stdlib), arp-scan (apt), systemd. Dev: pytest, responses.
+**Tech Stack:** Python 3.12 (Homebrew `python@3.12`), numpy, opencv-python-headless, insightface + onnxruntime (`buffalo_s` model pack; `insightface` builds from source, so Xcode Command Line Tools are required), requests, SQLite (stdlib), tomllib (stdlib), arp-scan (Homebrew), launchd. Dev: pytest, responses.
 
 **Spec:** `docs/specs/2026-12-17-reconhecimento-facial-porteiro-design.md`
 
-All paths below are relative to the project root `porteiro-facial/`. Run all commands from there.
+All paths below are relative to the project root `porteiro-facial/`. Run all commands from there. Target machine: the household Mac mini (macOS, Apple Silicon); code must not assume Linux.
 
 ## Global Constraints
 
@@ -20,15 +20,15 @@ All paths below are relative to the project root `porteiro-facial/`. Run all com
 - Each arrival opens the door at most once.
 - Wait up to 20 s for the phone while the face keeps being recognized.
 - Cooldown after any opening: 30 s. "Abrir" button valid for 120 s and single-use. Only the residents' Telegram IDs may use it; other clicks are ignored and logged.
-- Event photos kept 30 days, then deleted. No face data or video leaves the Pi except the photos attached to Telegram alerts.
-- All durations use `time.monotonic()` values passed in as `now`; wall clock is used only for log timestamps and photo retention (the Pi may boot with a wrong clock).
+- Event photos kept 30 days, then deleted. No face data or video leaves the Mac mini except the photos attached to Telegram alerts.
+- All durations use `time.monotonic()` values passed in as `now`; wall clock is used only for log timestamps and photo retention (the clock can jump after boot or NTP sync).
 - Telegram or internet failures must never stop door opening for residents, and must never crash the service.
 - User-facing text is Brazilian Portuguese, exactly as written in this plan.
 - Config file holds secrets: refuse to start if it is readable by group/others (`mode & 0o077 != 0`).
 
 ## Review Focus
 
-1. **Service restart / Pi reboot** — phones already at home must not become "recent arrival" on the first scan after start. (Task 2: `test_first_scan_seeds_without_arrival`)
+1. **Service restart / Mac reboot** — phones already at home must not become "recent arrival" on the first scan after start. (Task 2: `test_first_scan_seeds_without_arrival`)
 2. **arp-scan outage** — if scans fail for minutes, a phone that was home the whole time must not look like it just arrived. (Task 2: `test_scan_gap_reseeds`)
 3. **Door command fails** (timeout, 401) — no retry storm, arrival is consumed, residents get "Não consegui abrir…" with a fresh button. (Task 4: `test_open_failure_notifies_with_button`)
 4. **Two residents press the same "Abrir"** (or one presses twice) — door opens once; the second gets a reply. (Task 5: `test_button_single_use`)
@@ -44,7 +44,8 @@ porteiro-facial/
   config.example.toml
   README.md                     # pt-BR install + usage (Task 10)
   docs/runbook-testes-porta.md  # manual door test script (Task 10)
-  deploy/porteiro.service       # systemd unit (Task 10)
+  deploy/com.porteiro.facial.plist  # launchd daemon (Task 10)
+  deploy/sudoers-porteiro           # lets the service run arp-scan (Task 10)
   deploy/install.sh             # (Task 10)
   porteiro/
     __init__.py
@@ -78,11 +79,11 @@ porteiro-facial/
 - Produces:
   - `Resident(name: str, mac: str, telegram_id: int)` frozen dataclass; `mac` normalized to lowercase `aa:bb:cc:dd:ee:ff`.
   - `DeviceConfig(host: str, user: str, password: str, door_id: int = 1, rtsp_channel: int = 102, doorbell_event_types: list[str] = [])`
-  - `Tuning` dataclass with these fields and defaults: `threshold=0.50, margin=0.05, window=5, min_votes=3, min_face_px=60, min_det_score=0.6, max_yaw_ratio=0.35, absence_s=600, arrival_valid_s=120, phone_wait_s=20, scan_interval_s=20, fast_scan_interval_s=3, max_scan_gap_s=90, cooldown_s=30, button_ttl_s=120, unknown_quiet_s=60, doorbell_wait_s=5, video_alert_after_s=300, retention_days=30, scan_interface="eth0"`
+  - `Tuning` dataclass with these fields and defaults: `threshold=0.50, margin=0.05, window=5, min_votes=3, min_face_px=60, min_det_score=0.6, max_yaw_ratio=0.35, absence_s=600, arrival_valid_s=120, phone_wait_s=20, scan_interval_s=20, fast_scan_interval_s=3, max_scan_gap_s=90, cooldown_s=30, button_ttl_s=120, unknown_quiet_s=60, doorbell_wait_s=5, video_alert_after_s=300, retention_days=30, scan_interface="en0"`
   - `Config(device: DeviceConfig, telegram_token: str, residents: list[Resident], tuning: Tuning, data_dir: Path)`
   - `load_config(path: Path) -> Config`; raises `ConfigError(str)` (message in pt-BR).
 
-TOML layout (`config.example.toml`), Portuguese keys mapped to the fields above in order: `[porteiro] host usuario senha porta canal_rtsp tipos_evento_campainha`, `[telegram] token`, `[[moradores]] nome mac telegram_id`, `[ajustes] limiar margem janela_quadros votos_minimos rosto_min_px deteccao_min desvio_max ausencia_min_s chegada_valida_s espera_celular_s intervalo_varredura_s varredura_rapida_s lacuna_max_varredura_s espera_apos_abrir_s validade_botao_s silencio_desconhecido_s espera_campainha_s alerta_video_s retencao_dias interface_varredura`, top-level `pasta_dados` (default `"/var/lib/porteiro"`). `[ajustes]` and each of its keys are optional.
+TOML layout (`config.example.toml`), Portuguese keys mapped to the fields above in order: `[porteiro] host usuario senha porta canal_rtsp tipos_evento_campainha`, `[telegram] token`, `[[moradores]] nome mac telegram_id`, `[ajustes] limiar margem janela_quadros votos_minimos rosto_min_px deteccao_min desvio_max ausencia_min_s chegada_valida_s espera_celular_s intervalo_varredura_s varredura_rapida_s lacuna_max_varredura_s espera_apos_abrir_s validade_botao_s silencio_desconhecido_s espera_campainha_s alerta_video_s retencao_dias interface_varredura`, top-level `pasta_dados` (default `"/usr/local/var/porteiro"`). `[ajustes]` and each of its keys are optional.
 
 - [ ] **Step 1: Write `pyproject.toml`** — package `porteiro`, `requires-python = ">=3.11"`, deps `numpy, opencv-python-headless, insightface, onnxruntime, requests`; optional `dev = ["pytest", "responses"]`. Create a venv and `pip install -e '.[dev]'` (on a dev machine without the face libs, `pip install numpy requests pytest responses` is enough for every test except Task 9's engine).
 
@@ -132,7 +133,7 @@ def test_rejects_no_residents(tmp_path):
     - `has_recent_arrival(mac: str, now: float) -> bool`
     - `consume_arrival(mac: str) -> None`
   - `parse_arp_scan(output: str) -> set[str]` — lines `ip<TAB>mac`, ignores anything else, returns lowercase MACs.
-  - `scan(interface: str) -> set[str]` — runs `arp-scan --interface <if> --localnet --retry 3 --quiet --plain`, timeout 15 s; raises `ScanError` on non-zero exit/timeout.
+  - `scan(interface: str) -> set[str]` — runs `sudo -n <arp-scan> --interface <if> --localnet --retry 3 --quiet --plain` (arp-scan path from `shutil.which`, falling back to `/opt/homebrew/bin/arp-scan`), timeout 15 s. Do not use `arp -a` instead: the macOS ARP cache keeps entries for ~20 min, which would hide departures; raises `ScanError` on non-zero exit/timeout.
 
 Rules (`observe`):
 - If never observed, or `now - last_observe > max_scan_gap_s`: **seed** — set `last_seen[mac] = now` for every seen MAC, create no arrivals.
@@ -495,7 +496,7 @@ def test_is_doorbell():                # configured types only; "inactive" ignor
     - `tick(now)` — `decider.tick`, video health: no frame for `video_alert_after_s` → one `Notify("Sem vídeo do porteiro há 5 minutos. O reconhecimento está parado; o porteiro e o Hik-Connect continuam funcionando.", None, None)` until a frame arrives again; daily `log.purge`.
     - `execute(actions)` — `OpenDoor` → `door.open_door()`; on `DoorError` feed `OpenFailed(str(e), for_name)` back into the decider and execute the result. `Notify` → `notifier.notify`. `Reply` → `notifier.answer`. `Log` → `log.record`. One failing action never prevents the next.
     - `run()` — threads: frame loop (~as fast as the engine allows on the latest frame), presence loop (`fast_scan_interval_s` while `decider.wants_fast_scan`, else `scan_interval_s`), alert-stream loop (reconnect with backoff, only if `doorbell_event_types` non-empty), Telegram poll loop; main thread calls `tick` every 1 s. SIGTERM stops cleanly.
-  - CLI `python -m porteiro <cmd> [--config /etc/porteiro/config.toml]`:
+  - CLI `python -m porteiro <cmd> [--config /usr/local/etc/porteiro/config.toml]`:
     - `run` — the service.
     - `capturar <nome> [--quantidade 8 --intervalo 1.5]` — saves frames with exactly one quality face to `{data_dir}/cadastro/<nome>/`.
     - `cadastrar` — builds the gallery from `{data_dir}/cadastro` into `{data_dir}/galeria.npz`, prints photos used per resident.
@@ -521,16 +522,16 @@ def test_is_doorbell():                # configured types only; "inactive" ignor
 ### Task 10: Deployment and on-door test runbook
 
 **Files:**
-- Create: `deploy/porteiro.service`, `deploy/install.sh`, `README.md`, `docs/runbook-testes-porta.md`
+- Create: `deploy/com.porteiro.facial.plist`, `deploy/sudoers-porteiro`, `deploy/install.sh`, `README.md`, `docs/runbook-testes-porta.md`
 
 **Interfaces:**
 - Consumes: CLI from Task 9.
 
-- [ ] **Step 1: `deploy/porteiro.service`** — `User=porteiro`, `ExecStart=/opt/porteiro/venv/bin/python -m porteiro run --config /etc/porteiro/config.toml`, `Restart=always`, `RestartSec=5`, `After=network-online.target`, `StateDirectory=porteiro`, `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ReadWritePaths=/var/lib/porteiro`.
-- [ ] **Step 2: `deploy/install.sh`** (idempotent, run with sudo on the Pi): `apt-get install -y arp-scan python3-venv`, create user `porteiro`, `setcap cap_net_raw+ep /usr/sbin/arp-scan`, copy project to `/opt/porteiro`, venv + `pip install .`, create `/etc/porteiro` (0700, owner porteiro) and copy `config.example.toml` → `config.toml` (0600) only if missing, install and enable the unit (not start).
-- [ ] **Step 3: `README.md` (pt-BR)** — what it does; hardware; how to: turn off private Wi-Fi address on iPhone/Android for the home network and find each phone's MAC; create a Telegram bot with @BotFather and get each resident's ID; fill `config.toml`; `presenca`, `testar-aviso`, `testar-porta`, `sondar-eventos` (press the bell, copy `eventType` to `tipos_evento_campainha`); `capturar` ×3 residents (day and night) → `cadastrar` → `calibrar`; start the service; where logs/photos live; how to stop it (the door station keeps working).
-- [ ] **Step 4: `docs/runbook-testes-porta.md`** — a checklist from spec §9 with expected outcome per row: each resident day/night/backlight arriving with phone (opens once); resident whose phone was home > 2 min (no open, "Parece ser…" alert); photo of a resident on a phone screen held to the camera while that resident's phone is home (must **not** open); non-registered person (unknown alert, once); resident with a stranger (opens, "acompanhante" text); bell (alert after 5 s); "Abrir" pressed twice and after 2 min; Pi unplugged (Hik-Connect still opens). Include how to raise `limiar` if any false match appears.
-- [ ] **Step 5: Verify** `bash -n deploy/install.sh` → no output; `pytest -v` → all PASS.
+- [ ] **Step 1: `deploy/com.porteiro.facial.plist`** — LaunchDaemon (installed to `/Library/LaunchDaemons/`, so it runs with no one logged in and is exempt from macOS Local Network privacy prompts): `Label=com.porteiro.facial`, `UserName=_porteiro`, `ProgramArguments=[/usr/local/opt/porteiro/venv/bin/python, -m, porteiro, run, --config, /usr/local/etc/porteiro/config.toml]`, `RunAtLoad=true`, `KeepAlive=true`, `ThrottleInterval=5`, `StandardOutPath`/`StandardErrorPath` = `/usr/local/var/log/porteiro.log`.
+- [ ] **Step 2: `deploy/sudoers-porteiro` and `deploy/install.sh`** — sudoers line `_porteiro ALL=(root) NOPASSWD: /opt/homebrew/bin/arp-scan` (validated with `visudo -cf` before copying to `/etc/sudoers.d/porteiro`, mode 0440). `install.sh` (idempotent, run with sudo): check Xcode Command Line Tools and Homebrew are present (print how to install and exit if not); `brew install python@3.12 arp-scan` as the invoking user (`SUDO_USER`); create hidden service user `_porteiro` with `sysadminctl`/`dscl` if missing; copy project to `/usr/local/opt/porteiro`, venv + `pip install .`; create `/usr/local/etc/porteiro` (0700, owner `_porteiro`) and copy `config.example.toml` → `config.toml` (0600) only if missing; create `/usr/local/var/porteiro` (0700, owner `_porteiro`); install sudoers file; `pmset -a sleep 0 disksleep 0 autorestart 1` (never sleep, restart after power loss); copy the plist (owner root:wheel, 0644) but do not load it yet.
+- [ ] **Step 3: `README.md` (pt-BR)** — what it does; hardware; how to: turn off private Wi-Fi address on iPhone/Android for the home network and find each phone's MAC; create a Telegram bot with @BotFather and get each resident's ID; fill `config.toml`; `presenca`, `testar-aviso`, `testar-porta`, `sondar-eventos` (press the bell, copy `eventType` to `tipos_evento_campainha`); `capturar` ×3 residents (day and night) → `cadastrar` → `calibrar`; start the service with `sudo launchctl bootstrap system /Library/LaunchDaemons/com.porteiro.facial.plist` (stop: `bootout`); where logs/photos live; how to stop it (the door station keeps working). Note that the commands `capturar`, `calibrar`, `presenca` are run as `sudo -u _porteiro` so they read the protected config.
+- [ ] **Step 4: `docs/runbook-testes-porta.md`** — a checklist from spec §9 with expected outcome per row: each resident day/night/backlight arriving with phone (opens once); resident whose phone was home > 2 min (no open, "Parece ser…" alert); photo of a resident on a phone screen held to the camera while that resident's phone is home (must **not** open); non-registered person (unknown alert, once); resident with a stranger (opens, "acompanhante" text); bell (alert after 5 s); "Abrir" pressed twice and after 2 min; Mac mini turned off (Hik-Connect still opens); Mac mini rebooted (service comes back by itself, nobody logged in). Include how to raise `limiar` if any false match appears.
+- [ ] **Step 5: Verify** `bash -n deploy/install.sh` → no output; `plutil -lint deploy/com.porteiro.facial.plist` → OK (on macOS; elsewhere `python -c "import plistlib;plistlib.load(open('deploy/com.porteiro.facial.plist','rb'))"`); `pytest -v` → all PASS.
 - [ ] **Step 6: Commit** `"deployment files, README and door test runbook"`
 
 The on-door runbook itself is run by the residents on the real hardware after Task 10; it is not part of the automated suite.
