@@ -34,7 +34,8 @@ O porteiro não tem reconhecimento facial nem detecção de rosto vivo. O reconh
 ## 5. Restrições
 
 - Hardware: Raspberry Pi 5 (recomendado 8 GB, com cooler ativo e cabo de rede), na mesma rede local do porteiro.
-- O porteiro precisa estar com a fechadura ligada ao relé dele e a abertura pelo app precisa funcionar hoje. **Verificar antes de começar.**
+- A fechadura já abre hoje pelo app Hik-Connect (confirmado pelo morador), o que indica que o porteiro controla a fechadura. Falta confirmar o modelo exato pela etiqueta.
+- O sinal do Wi-Fi chega bem na porta (confirmado pelo morador). Supõe-se que os celulares usam a rede principal da casa, não uma rede de convidados.
 - Acesso ao porteiro pela rede local: vídeo RTSP e API ISAPI com autenticação digest. Endereços a confirmar no aparelho:
   - vídeo: `rtsp://<usuario>:<senha>@<ip>:554/Streaming/Channels/101` (principal) e `/102` (secundário)
   - abrir porta: `PUT /ISAPI/AccessControl/RemoteControl/door/1` com `<RemoteControlDoor><cmd>open</cmd></RemoteControlDoor>`
@@ -103,6 +104,7 @@ Decididas pelo morador:
 Chamadas do assistente (podem ser trocadas):
 - Avisos pelo Telegram, para os 3 moradores; qualquer um dos 3 pode abrir.
 - Desconhecido nunca abre sozinho; sempre vira aviso com botão Abrir.
+- Morador reconhecido acompanhado de desconhecido: a porta abre e o aviso diz "X chegou com acompanhante", com foto.
 - Cadastro por pasta de fotos; sem interface web.
 - Fotos guardadas 30 dias.
 - Linguagem Python; o projeto fica em repositório próprio, separado do `superpowers`.
@@ -118,4 +120,5 @@ Chamadas do assistente (podem ser trocadas):
 
 ## 10. Questões em aberto
 
-- Ver seção 5: confirmar o modelo exato e que a fechadura está ligada ao relé do porteiro.
+- Morador já em casa: exigir que o celular "acabou de chegar" (ausente ≥10 min, conectado há <2 min) ou só "está na rede"? Muda a seção 6.3.
+- Confirmar o modelo exato pela etiqueta do aparelho.
