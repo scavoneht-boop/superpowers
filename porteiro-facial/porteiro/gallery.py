@@ -32,15 +32,13 @@ class Gallery:
         if not np.all(np.isfinite(raw)):
             return None, 0.0
         q = _normalize(raw)
-        scored = sorted(
-            ((float(np.max(vecs @ q)), name) for name, vecs in self.entries.items()),
-            reverse=True,
-        )
+        raw_scores = [(float(np.max(vecs @ q)), name) for name, vecs in self.entries.items()]
+        if any(not np.isfinite(sc) for sc, _ in raw_scores):
+            return None, 0.0
+        scored = sorted(raw_scores, reverse=True)
         if not scored:
             return None, 0.0
         best, name = scored[0]
-        if not np.isfinite(best):
-            return None, 0.0
         if best < threshold:
             return None, best
         if len(scored) > 1 and best - scored[1][0] < margin:

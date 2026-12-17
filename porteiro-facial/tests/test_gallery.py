@@ -132,3 +132,9 @@ def test_build_normalizes_folder_name_to_nfc(tmp_path):
     d = make_cadastro(tmp_path, {nfd: ["a.jpg", "b.jpg", "c.jpg"]})
     g = Gallery.build(make_embed(), d, imread=fake_imread)
     assert list(g.entries) == [unicodedata.normalize("NFC", "João")]
+
+
+def test_match_nan_stored_vector_is_unknown():
+    g = Gallery({"Ana": np.array([unit(1, 0, 0)]),
+                 "Bia": np.array([[np.nan, np.nan, np.nan]], dtype=np.float32)})
+    assert g.match(vec_at(0.8), 0.5, 0.05) == (None, 0.0)
