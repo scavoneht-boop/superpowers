@@ -60,3 +60,36 @@ def test_recent_orders_newest_first(tmp_path):
     log.record(Log("dois"), NOW - timedelta(hours=1))
     assert [r["tipo"] for r in log.recent()] == ["tres", "dois", "um"]
     assert len(log.recent(limit=2)) == 2
+
+
+def test_photos_dir_is_private(tmp_path):
+    EventLog(tmp_path)
+    assert stat.S_IMODE(os.stat(tmp_path / "fotos").st_mode) == 0o700
+
+
+def test_failed_insert_removes_photo(tmp_path):
+    import pytest
+    log = EventLog(tmp_path)
+    log._conn.execute(
+        "CREATE TRIGGER boom BEFORE INSERT ON eventos "
+        "BEGIN SELECT RAISE(ABORT, 'boom'); END")
+    with pytest.raises(Exception):
+        log.record(Log("a", jpeg=b"x"), NOW)
+    assert list((tmp_path / "fotos").rglob("*.jpg")) == []
+
+
+def test_purge_skips_unparseable_quando(tmp_path):
+    log = EventLog(tmp_path)
+    log.record(Log("ruim"), NOW - timedelta(days=40))
+    log.record(Log("velho"), NOW - timedelta(days=40))
+    log._conn.execute("UPDATE eventos SET quando='lixo' WHERE tipo='ruim'")
+    log._conn.commit()
+    assert log.purge(NOW, 30) == 1
+    assert [r["tipo"] for r in log.recent()] == ["ruim"]
+
+
+def test_quando_stored_in_utc(tmp_path):
+    log = EventLog(tmp_path)
+    tz = timezone(timedelta(hours=-3))
+    log.record(Log("a"), datetime(2026, 12, 17, 9, 0, tzinfo=tz))
+    assert log.recent()[0]["quando"] == "2026-12-17T12:00:00+00:00"

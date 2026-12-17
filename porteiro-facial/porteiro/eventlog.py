@@ -4,11 +4,14 @@ from __future__ import annotations
 import os
 import sqlite3
 import threading
+import logging
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from porteiro.decision import Log
+
+log = logging.getLogger(__name__)
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS eventos(
@@ -34,6 +37,8 @@ class EventLog:
         self._dir = Path(data_dir)
         self._dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         self._photos = self._dir / "fotos"
+        self._photos.mkdir(mode=0o700, exist_ok=True)
+        os.chmod(self._photos, 0o700)
         self._lock = threading.Lock()
         self._conn = sqlite3.connect(self._dir / "eventos.db", check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
@@ -54,20 +59,37 @@ class EventLog:
                 f.write(entry.jpeg)
             foto = path.relative_to(self._dir).as_posix()
         phone = None if entry.phone_arrived is None else int(entry.phone_arrived)
-        with self._lock:
-            self._conn.execute(
-                "INSERT INTO eventos(quando,tipo,nome,pontuacao,celular_chegou,abriu,"
-                "por_telegram_id,foto) VALUES(?,?,?,?,?,?,?,?)",
-                (wall_time.isoformat(), entry.kind, entry.name, entry.score, phone,
-                 int(entry.opened), entry.by_telegram_id, foto),
-            )
-            self._conn.commit()
+        quando = _aware(wall_time).astimezone(timezone.utc).isoformat()
+        try:
+            with self._lock:
+                self._conn.execute(
+                    "INSERT INTO eventos(quando,tipo,nome,pontuacao,celular_chegou,abriu,"
+                    "por_telegram_id,foto) VALUES(?,?,?,?,?,?,?,?)",
+                    (quando, entry.kind, entry.name, entry.score, phone,
+                     int(entry.opened), entry.by_telegram_id, foto),
+                )
+                self._conn.commit()
+        except Exception:
+            if foto:
+                try:
+                    (self._dir / foto).unlink()
+                except OSError:
+                    pass
+            raise
 
     def purge(self, wall_time: datetime, retention_days: int) -> int:
         cutoff = _aware(wall_time) - timedelta(days=retention_days)
         with self._lock:
             rows = self._conn.execute("SELECT id, quando, foto FROM eventos").fetchall()
-            old = [r for r in rows if _aware(datetime.fromisoformat(r["quando"])) < cutoff]
+            old = []
+            for r in rows:
+                try:
+                    when = _aware(datetime.fromisoformat(r["quando"]))
+                except (ValueError, TypeError):
+                    log.warning("eventlog: skipping row %s with bad quando %r", r["id"], r["quando"])
+                    continue
+                if when < cutoff:
+                    old.append(r)
             root = self._photos.resolve()
             for r in old:
                 if r["foto"]:
