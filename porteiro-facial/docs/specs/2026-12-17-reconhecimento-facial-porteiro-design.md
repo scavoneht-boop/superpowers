@@ -1,7 +1,7 @@
 # Reconhecimento facial no porteiro Hikvision — Design
 
 Data: 2026-12-17
-Status: rascunho para aprovação
+Status: pronto para aprovação
 
 ## 1. Intenção
 
@@ -57,12 +57,18 @@ O porteiro não tem reconhecimento facial nem detecção de rosto vivo. O reconh
 - Um comando recalcula as assinaturas faciais a partir das pastas.
 - Limiar conservador, ajustado com testes reais na porta (seção 9).
 
-### 6.3 Segundo fator: celular do morador no Wi-Fi de casa
+### 6.3 Segundo fator: celular do morador acabou de chegar ao Wi-Fi
+
+Decisão do morador: não basta o celular estar na rede; ele precisa **ter acabado de chegar**. Assim, uma foto de um morador que está em casa não abre a porta.
 
 - Cada morador tem um MAC de celular cadastrado.
-- Quando o rosto de X é reconhecido, o Pi verifica **naquele momento** se o celular de X está na rede (varredura ARP direcionada). Se não achar, tenta de novo por até ~20 segundos (o celular pode estar se conectando enquanto a pessoa chega), desde que o rosto continue sendo visto.
-- Rosto de X **e** celular de X presente → abre a porta.
-- Rosto de X sem o celular de X → não abre; aviso "Parece ser X, mas o celular de X não está na rede" com foto e botão Abrir.
+- O Pi acompanha continuamente a presença de cada celular na rede (varredura periódica, ex.: a cada 15–30 s) e guarda o histórico de entradas e saídas.
+- Um celular está em **"chegada recente"** quando: ficou **ausente por pelo menos 10 minutos** e **voltou à rede há menos de 2 minutos**.
+- Celulares em economia de energia somem por instantes; uma ausência só conta como "saída" depois de vários minutos seguidos sem ser visto. O builder define a tolerância, mas o erro deve ser para o lado de **não** abrir.
+- Quando o rosto de X é reconhecido, o Pi faz também uma verificação imediata. Se o celular de X ainda não apareceu, tenta de novo por até ~20 segundos enquanto o rosto continua sendo visto, porque o celular pode conectar enquanto a pessoa chega.
+- Rosto de X **e** celular de X em chegada recente → abre a porta.
+- Cada chegada abre a porta **uma vez só**. Depois de usada, ela deixa de valer.
+- Rosto de X sem chegada recente (por exemplo, X já estava em casa, ou saiu sem o celular) → não abre. Aviso "Parece ser X, mas o celular de X não acabou de chegar", com foto e botão Abrir.
 
 ### 6.4 Abertura e avisos
 
@@ -98,7 +104,8 @@ Segundo fator: escolhido "celular no Wi-Fi" entre (1) celular no Wi-Fi, (2) rost
 
 Decididas pelo morador:
 - Abrir automaticamente para moradores e avisar no celular.
-- Abordagem B; segundo fator: celular no Wi-Fi.
+- Abordagem B; segundo fator: celular no Wi-Fi, exigindo chegada recente (ausente ≥10 min, conectado há <2 min).
+- Lock já abre pelo Hik-Connect; Wi-Fi chega bem na porta; modelo DS-KB8112-IM.
 - 3 moradores; Raspberry Pi 5.
 
 Chamadas do assistente (podem ser trocadas):
@@ -112,12 +119,12 @@ Chamadas do assistente (podem ser trocadas):
 ## 9. Deixado para quem constrói
 
 - Bibliotecas de detecção e reconhecimento facial adequadas ao Pi 5 (ex.: detector SCRFD + modelo ArcFace via ONNX Runtime). Medir quadros por segundo no vídeo secundário. Observação: os modelos pré-treinados do InsightFace são licenciados só para uso não comercial; aqui o uso é doméstico.
-- Valor do limiar e da janela de quadros, ajustados com um roteiro de testes na porta: cada morador de dia/noite/contraluz, pessoas não cadastradas, foto de morador mostrada no celular (deve **não** abrir porque, embora o rosto possa bater, o teste deve confirmar que sem o celular na rede nada abre).
-- Forma exata da varredura de presença (arp-scan direcionado, ping + tabela ARP) e tolerância para celulares em modo de economia.
+- Valor do limiar e da janela de quadros, ajustados com um roteiro de testes na porta: cada morador de dia/noite/contraluz, pessoas não cadastradas, foto de morador mostrada na porta com o celular dele em casa há mais de 2 min (**não** pode abrir), morador chegando de verdade (deve abrir uma vez), morador que sai sem celular e volta (não abre; aviso com botão Abrir).
+- Forma exata da varredura de presença (arp-scan, ping + tabela ARP ou lista de clientes do roteador) e tolerância para celulares em modo de economia.
 - Confirmar os endpoints ISAPI e RTSP no aparelho real e o número da porta/relé.
 - Formato da configuração (IP e usuário do porteiro, token do bot, IDs do Telegram, MACs) e proteção dos segredos no Pi.
 - Testes automatizados da lógica de decisão (rosto × celular × intervalo de espera × validade do botão) sem depender do hardware.
 
 ## 10. Questões em aberto
 
-- Morador já em casa: exigir que o celular "acabou de chegar" (ausente ≥10 min, conectado há <2 min) ou só "está na rede"? Muda a seção 6.3.
+Nenhuma.
