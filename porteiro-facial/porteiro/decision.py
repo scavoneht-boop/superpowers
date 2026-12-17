@@ -150,7 +150,9 @@ class Decider:
         if self._in_cooldown(now):
             if arrived:
                 self._presence.consume_arrival(resident.mac)
-            return [Log("chegada_durante_espera", ev.name)]
+                self._pending.pop(ev.name, None)
+                return [Log("chegada_durante_espera", ev.name)]
+            return []
         if arrived:
             self._presence.consume_arrival(resident.mac)
             self._last_open = now
@@ -166,6 +168,7 @@ class Decider:
         return []
 
     def _on_open_failed(self, ev: OpenFailed, now: float) -> list[Action]:
+        self._last_open = None  # a failed open is not an opening; arrival stays consumed
         if ev.for_name is None:
             text = f"Não consegui abrir a porta: {ev.reason}"
         else:
