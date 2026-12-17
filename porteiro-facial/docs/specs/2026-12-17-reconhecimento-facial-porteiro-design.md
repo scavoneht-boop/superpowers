@@ -5,7 +5,7 @@ Status: rascunho para aprovação
 
 ## 1. Intenção
 
-A casa tem um porteiro IP Hikvision **DS-KB8112** (provavelmente DS-KB8112-IM, porteiro de vila de um botão, câmera 2MP). Quando um dos **3 moradores** chegar, a porta deve **abrir sozinha** e o celular deve receber um aviso. Quando chegar alguém desconhecido, a porta fica fechada e os moradores recebem a foto com um botão para abrir.
+A casa tem um porteiro IP Hikvision **DS-KB8112-IM** (porteiro de vila de um botão, câmera 2MP; modelo confirmado pela etiqueta). Quando um dos **3 moradores** chegar, a porta deve **abrir sozinha** e o celular deve receber um aviso. Quando chegar alguém desconhecido, a porta fica fechada e os moradores recebem a foto com um botão para abrir.
 
 O porteiro não tem reconhecimento facial nem detecção de rosto vivo. O reconhecimento roda em um **Raspberry Pi 5** na rede da casa, que lê o vídeo do porteiro e manda o comando de abrir.
 
@@ -34,7 +34,7 @@ O porteiro não tem reconhecimento facial nem detecção de rosto vivo. O reconh
 ## 5. Restrições
 
 - Hardware: Raspberry Pi 5 (recomendado 8 GB, com cooler ativo e cabo de rede), na mesma rede local do porteiro.
-- A fechadura já abre hoje pelo app Hik-Connect (confirmado pelo morador), o que indica que o porteiro controla a fechadura. Falta confirmar o modelo exato pela etiqueta.
+- A fechadura já abre hoje pelo app Hik-Connect (confirmado pelo morador), o que indica que o porteiro controla a fechadura.
 - O sinal do Wi-Fi chega bem na porta (confirmado pelo morador). Supõe-se que os celulares usam a rede principal da casa, não uma rede de convidados.
 - Acesso ao porteiro pela rede local: vídeo RTSP e API ISAPI com autenticação digest. Endereços a confirmar no aparelho:
   - vídeo: `rtsp://<usuario>:<senha>@<ip>:554/Streaming/Channels/101` (principal) e `/102` (secundário)
@@ -121,4 +121,3 @@ Chamadas do assistente (podem ser trocadas):
 ## 10. Questões em aberto
 
 - Morador já em casa: exigir que o celular "acabou de chegar" (ausente ≥10 min, conectado há <2 min) ou só "está na rede"? Muda a seção 6.3.
-- Confirmar o modelo exato pela etiqueta do aparelho.
