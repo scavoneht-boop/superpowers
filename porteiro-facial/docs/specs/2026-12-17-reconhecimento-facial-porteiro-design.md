@@ -1,7 +1,7 @@
 # Reconhecimento facial no porteiro Hikvision — Design
 
 Data: 2026-12-17
-Status: pronto para aprovação
+Status: aprovado em 2026-12-17
 
 ## 1. Intenção
 
