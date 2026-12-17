@@ -105,7 +105,7 @@ Segundo fator: escolhido "celular no Wi-Fi" entre (1) celular no Wi-Fi, (2) rost
 Decididas pelo morador:
 - Abrir automaticamente para moradores e avisar no celular.
 - Abordagem B; segundo fator: celular no Wi-Fi, exigindo chegada recente (ausente ≥10 min, conectado há <2 min).
-- Lock já abre pelo Hik-Connect; Wi-Fi chega bem na porta; modelo DS-KB8112-IM.
+- A fechadura já abre pelo Hik-Connect; Wi-Fi chega bem na porta; modelo DS-KB8112-IM.
 - 3 moradores; Raspberry Pi 5.
 
 Chamadas do assistente (podem ser trocadas):
