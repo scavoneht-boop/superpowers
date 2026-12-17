@@ -33,7 +33,8 @@ O porteiro não tem reconhecimento facial nem detecção de rosto vivo. O reconh
 
 ## 5. Restrições
 
-- Hardware: o Mac mini da casa (troca decidida pelo morador em 2026-12-17, no lugar do Raspberry Pi 5), na mesma rede local do porteiro e dos celulares, de preferência por cabo de rede.
+- Hardware: o Mac mini da casa, modelo Intel mais antigo (troca decidida pelo morador em 2026-12-17, no lugar do Raspberry Pi 5), na mesma rede local do porteiro e dos celulares (confirmado).
+- A biblioteca de IA usada no reconhecimento (ONNX Runtime) só tem versões prontas para Mac Intel com macOS 11 ou mais novo (a mais recente exige macOS 13). A versão do macOS precisa ser confirmada.
 - O Mac mini não pode dormir (desligar o repouso) e deve religar sozinho depois de queda de energia. O programa roda como serviço do sistema (LaunchDaemon), sem precisar de usuário logado.
 - A fechadura já abre hoje pelo app Hik-Connect (confirmado pelo morador), o que indica que o porteiro controla a fechadura.
 - O sinal do Wi-Fi chega bem na porta (confirmado pelo morador). Supõe-se que os celulares usam a rede principal da casa, não uma rede de convidados.
